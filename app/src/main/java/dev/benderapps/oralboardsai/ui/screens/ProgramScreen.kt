@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -68,7 +69,7 @@ import kotlinx.coroutines.launch
 
 /** The home screen's way into program mode. */
 @Composable
-fun ProgramEntry(state: ProgramState, onClick: () -> Unit) {
+fun ProgramEntry(state: ProgramState, onClick: () -> Unit, fontFamily: FontFamily? = FontFamily.Serif) {
     val signedIn = state !is ProgramState.SignedOut
     HomeCard(
         icon = Icons.Rounded.School,
@@ -79,6 +80,7 @@ fun ProgramEntry(state: ProgramState, onClick: () -> Unit) {
             "For residents whose program has enrolled them."
         },
         onClick = onClick,
+        fontFamily = fontFamily,
     )
 }
 

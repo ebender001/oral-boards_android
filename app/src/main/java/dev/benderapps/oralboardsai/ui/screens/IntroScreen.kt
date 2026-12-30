@@ -559,7 +559,14 @@ private fun ProgressDashboardCard(onClick: () -> Unit) {
 
 /** A tappable card on the home screen. */
 @Composable
-internal fun HomeCard(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+internal fun HomeCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    /** The home screen's lettering; null where the card sits among standard text. */
+    fontFamily: FontFamily? = FontFamily.Serif,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -585,13 +592,13 @@ internal fun HomeCard(icon: ImageVector, title: String, subtitle: String, onClic
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 title,
-                fontFamily = FontFamily.Serif,
+                fontFamily = fontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 19.sp,
             )
             Text(
                 subtitle,
-                fontFamily = FontFamily.Serif,
+                fontFamily = fontFamily,
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,

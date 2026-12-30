@@ -339,7 +339,7 @@ fun PaywallSheet(reason: PaywallTrigger, onDismiss: () -> Unit, onProgramSignIn:
 
         // Above the offer: a resident whose program pays shouldn't buy, and
         // their cases only reach the program once they sign in.
-        ProgramEntry(state = ProgramState.SignedOut(), onClick = onProgramSignIn)
+        ProgramEntry(state = ProgramState.SignedOut(), onClick = onProgramSignIn, fontFamily = null)
 
         Column(
             modifier = Modifier
