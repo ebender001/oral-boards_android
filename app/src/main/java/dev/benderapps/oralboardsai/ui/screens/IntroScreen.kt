@@ -155,8 +155,16 @@ fun IntroScreen(
         }
     }
 
+    var askingAboutProgram by remember { mutableStateOf(false) }
+
     fun startCase() {
         if (!canStart) return
+        // A resident's cases only reach their program once they sign in, so ask
+        // before a new user's first case.
+        if (resident == null && !preferences.hasStartedFirstCase && !preferences.declinedProgramSignIn) {
+            askingAboutProgram = true
+            return
+        }
         // The director notice comes before a resident's first case.
         if (resident?.needsDirectorNotice == true) return onOpenProgram()
         val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
@@ -166,6 +174,28 @@ fun IntroScreen(
         } else {
             microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
+    }
+
+    if (askingAboutProgram) {
+        AlertDialog(
+            onDismissRequest = { askingAboutProgram = false },
+            title = { Text("Is your residency program providing your access?") },
+            text = { Text("If it is, sign in first so your cases count toward your program.") },
+            confirmButton = {
+                // Not recorded: backing out of sign-in asks again next time.
+                TextButton(onClick = {
+                    askingAboutProgram = false
+                    onOpenProgram()
+                }) { Text("Sign in") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    askingAboutProgram = false
+                    preferences.declinedProgramSignIn = true
+                    startCase()
+                }) { Text("No, continue") }
+            },
+        )
     }
 
     val isDark = MaterialTheme.oralBoards.isDark

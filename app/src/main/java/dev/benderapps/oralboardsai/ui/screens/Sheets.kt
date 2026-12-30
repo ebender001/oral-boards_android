@@ -298,7 +298,7 @@ private fun LinkRow(title: String, url: String) {
 // MARK: - Paywall
 
 @Composable
-fun PaywallSheet(reason: PaywallTrigger, onDismiss: () -> Unit) {
+fun PaywallSheet(reason: PaywallTrigger, onDismiss: () -> Unit, onProgramSignIn: () -> Unit) {
     val context = LocalContext.current
     val subscriptionManager = context.appContainer.subscriptionManager
     val state by subscriptionManager.state.collectAsState()
@@ -336,6 +336,10 @@ fun PaywallSheet(reason: PaywallTrigger, onDismiss: () -> Unit) {
                 textAlign = TextAlign.Center,
             )
         }
+
+        // Above the offer: a resident whose program pays shouldn't buy, and
+        // their cases only reach the program once they sign in.
+        ProgramEntry(state = ProgramState.SignedOut(), onClick = onProgramSignIn)
 
         Column(
             modifier = Modifier

@@ -95,6 +95,11 @@ private fun OralBoardsNavHost() {
                 viewModel = viewModel,
                 onBack = { navController.popBackStack() },
                 onShowDebrief = { navController.navigate(Routes.Debrief) },
+                // Drop the individual case, so signing in can't lead back into it.
+                onProgramSignIn = {
+                    navController.popBackStack(Routes.Intro, inclusive = false)
+                    navController.navigate(Routes.Program)
+                },
             )
         }
 

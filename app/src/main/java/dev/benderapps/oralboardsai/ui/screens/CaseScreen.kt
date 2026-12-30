@@ -62,6 +62,7 @@ fun CaseScreen(
     viewModel: OralCaseViewModel,
     onBack: () -> Unit,
     onShowDebrief: () -> Unit,
+    onProgramSignIn: () -> Unit,
 ) {
     val context = LocalContext.current
     val container = context.appContainer
@@ -354,7 +355,14 @@ fun CaseScreen(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.oralBoards.grouped,
         ) {
-            PaywallSheet(reason = reason, onDismiss = container.paywallGateManager::dismissPaywall)
+            PaywallSheet(
+                reason = reason,
+                onDismiss = container.paywallGateManager::dismissPaywall,
+                onProgramSignIn = {
+                    container.paywallGateManager.dismissPaywall()
+                    onProgramSignIn()
+                },
+            )
         }
     }
 
