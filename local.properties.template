@@ -8,3 +8,7 @@ PARSE_SERVER_URL=https://parseapi.back4app.com
 ## Never use its Master Key.
 INSTITUTION_APP_ID=
 INSTITUTION_CLIENT_KEY=
+
+## Optional: the female examiner voice for individual users (an ElevenLabs voice
+## ID, the same one as ELEVENLABS_VOICE_ID_FEMALE on the program backend).
+ELEVENLABS_VOICE_ID_FEMALE=

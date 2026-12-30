@@ -51,6 +51,12 @@ enum class InteractionMode(val label: String) {
     Speech("Speech"),
 }
 
+/** The examiner's voice; [raw] is what `speakExaminer` expects. */
+enum class ExaminerVoice(val raw: String, val label: String) {
+    Male("male", "Male"),
+    Female("female", "Female"),
+}
+
 // MARK: - Cloud function responses
 
 data class StartCaseResponse(

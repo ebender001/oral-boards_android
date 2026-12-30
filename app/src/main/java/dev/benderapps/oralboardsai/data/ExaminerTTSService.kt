@@ -30,12 +30,15 @@ class ExaminerTTSService {
         text: String,
         kind: Kind = Kind.Prompt,
         caseId: String? = null,
+        /** Null for the server's own default voice. */
+        voiceId: String? = null,
     ): ByteArray = withContext(Dispatchers.IO) {
         // `caseId` is only sent for stem audio so the server can cache the
         // opening case narration independently from transient follow-up prompts.
         val body = JSONObject()
             .put("text", text)
             .put("kind", kind.raw)
+        voiceId?.let { body.put("voiceId", it) }
         if (kind == Kind.Stem && caseId != null) {
             body.put("caseId", caseId)
         }

@@ -74,6 +74,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.benderapps.oralboardsai.data.InteractionMode
+import dev.benderapps.oralboardsai.data.ExaminerVoice
+import androidx.compose.material.icons.rounded.Person
 import dev.benderapps.oralboardsai.ui.theme.BeginGreen
 import dev.benderapps.oralboardsai.ui.theme.BeginGreenDark
 import dev.benderapps.oralboardsai.ui.theme.BrandBlue
@@ -215,6 +217,9 @@ fun ExamSetupCard(
     onSelectUserMode: (InteractionMode) -> Unit,
     onShowExamParameters: () -> Unit,
     onShowParametersLearnMore: () -> Unit,
+    /** Null where there is no choice of voice. */
+    examinerVoice: ExaminerVoice? = null,
+    onSelectExaminerVoice: (ExaminerVoice) -> Unit = {},
 ) {
     OBCard {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -223,13 +228,30 @@ fun ExamSetupCard(
             PillSegmentedPicker(
                 title = "Examiner Mode",
                 subtitle = "How the examiner communicates",
+                options = InteractionMode.entries,
                 selection = examinerMode,
+                label = { it.label },
+                icon = ::modeIcon,
                 onSelect = onSelectExaminerMode,
             )
+            if (examinerVoice != null && examinerMode == InteractionMode.Speech) {
+                PillSegmentedPicker(
+                    title = "Examiner Voice",
+                    subtitle = "Who you hear",
+                    options = ExaminerVoice.entries,
+                    selection = examinerVoice,
+                    label = { it.label },
+                    icon = { Icons.Rounded.Person },
+                    onSelect = onSelectExaminerVoice,
+                )
+            }
             PillSegmentedPicker(
                 title = "Response Mode",
                 subtitle = "How you answer the examiner",
+                options = InteractionMode.entries,
                 selection = userMode,
+                label = { it.label },
+                icon = ::modeIcon,
                 onSelect = onSelectUserMode,
             )
 
@@ -273,6 +295,9 @@ fun ExamSetupCard(
         }
     }
 }
+
+private fun modeIcon(mode: InteractionMode) =
+    if (mode == InteractionMode.Speech) Icons.Rounded.Mic else Icons.Rounded.Keyboard
 
 // MARK: - Examiner
 

@@ -17,8 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.Keyboard
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,7 +30,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.benderapps.oralboardsai.data.InteractionMode
 import dev.benderapps.oralboardsai.ui.theme.SuccessGreen
 import dev.benderapps.oralboardsai.ui.theme.oralBoards
 
@@ -154,13 +151,16 @@ fun BulletText(text: String, modifier: Modifier = Modifier, tint: Color = Color.
     }
 }
 
-/** Two-segment Text/Speech toggle with a green selected pill. */
+/** Two-segment toggle with a green selected pill. */
 @Composable
-fun PillSegmentedPicker(
+fun <T> PillSegmentedPicker(
     title: String,
     subtitle: String?,
-    selection: InteractionMode,
-    onSelect: (InteractionMode) -> Unit,
+    options: List<T>,
+    selection: T,
+    label: (T) -> String,
+    icon: (T) -> ImageVector,
+    onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -188,7 +188,7 @@ fun PillSegmentedPicker(
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            InteractionMode.entries.forEach { mode ->
+            options.forEach { mode ->
                 val selected = mode == selection
                 Row(
                     modifier = Modifier
@@ -201,14 +201,14 @@ fun PillSegmentedPicker(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = if (mode == InteractionMode.Speech) Icons.Rounded.Mic else Icons.Rounded.Keyboard,
+                        imageVector = icon(mode),
                         contentDescription = null,
                         tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(14.dp),
                     )
                     Spacer(Modifier.size(5.dp))
                     Text(
-                        text = mode.label,
+                        text = label(mode),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,

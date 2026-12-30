@@ -2,8 +2,10 @@ package dev.benderapps.oralboardsai.speech
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFormat
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -17,7 +19,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val TAG = "ExaminerPlayback"
-private const val PREROLL_MILLIS = 300L
+private const val PREROLL_MILLIS = 1_000L
+// Longer than the preroll, so the output is still busy when the speech starts.
+private const val WARMUP_MILLIS = 1_500
+private const val WARMUP_SAMPLE_RATE = 44_100
 
 /**
  * Plays the examiner's synthesized speech and remembers the last inquiry so it
@@ -38,6 +43,7 @@ class ExaminerPlaybackController(
 
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var player: MediaPlayer? = null
+    private var warmUpTrack: AudioTrack? = null
     private var audioFile: File? = null
     private var focusRequest: AudioFocusRequest? = null
     private var playbackJob: Job? = null
@@ -78,6 +84,11 @@ class ExaminerPlaybackController(
         } else {
             requestPlayback(lastSegments, rememberAsLast = false, synthesizeSpeech)
         }
+    }
+
+    /** The next repeat fetches the audio again, for example in a newly chosen voice. */
+    fun discardCachedAudio() {
+        lastAudio = null
     }
 
     fun togglePlayback() {
@@ -177,7 +188,9 @@ class ExaminerPlaybackController(
         isSpeaking = true
         isPaused = false
 
-        // Short preroll so the first syllable isn't clipped while the audio route wakes up.
+        // An idle audio output drops the start of whatever wakes it (the first
+        // word), so wake it with silence and start the speech once it is running.
+        warmUpOutput()
         playbackJob = scope.launch {
             delay(PREROLL_MILLIS)
             if (player === newPlayer) {
@@ -191,7 +204,36 @@ class ExaminerPlaybackController(
         }
     }
 
+    private fun warmUpOutput() {
+        val silence = ShortArray(WARMUP_SAMPLE_RATE * WARMUP_MILLIS / 1000)
+        warmUpTrack = runCatching {
+            AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(WARMUP_SAMPLE_RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(silence.size * Short.SIZE_BYTES)
+                .build()
+                .apply {
+                    write(silence, 0, silence.size)
+                    play()
+                }
+        }.onFailure { Log.w(TAG, "Audio warm-up failed", it) }.getOrNull()
+    }
+
     private fun releasePlayer() {
+        warmUpTrack?.release()
+        warmUpTrack = null
         player?.let {
             try {
                 it.stop()

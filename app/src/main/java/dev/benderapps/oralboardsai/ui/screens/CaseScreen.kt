@@ -214,6 +214,8 @@ fun CaseScreen(
                 onSelectUserMode = viewModel::selectUserMode,
                 onShowExamParameters = { showExamParametersSheet = true },
                 onShowParametersLearnMore = { showParametersLearnMore = true },
+                examinerVoice = viewModel.examinerVoice.takeIf { viewModel.canChooseVoice },
+                onSelectExaminerVoice = viewModel::selectExaminerVoice,
             )
 
             if (!playback.hasPlayedExaminerInquiry) {

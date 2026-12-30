@@ -9,8 +9,10 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import dev.benderapps.oralboardsai.BuildConfig
 import dev.benderapps.oralboardsai.appContainer
 import dev.benderapps.oralboardsai.data.CaseTurn
+import dev.benderapps.oralboardsai.data.ExaminerVoice
 import dev.benderapps.oralboardsai.data.ExaminerTTSService
 import dev.benderapps.oralboardsai.data.InteractionMode
 import dev.benderapps.oralboardsai.data.NetworkMonitor
@@ -75,6 +77,14 @@ class OralCaseViewModel(
 
     var examinerMode by mutableStateOf(InteractionMode.Text)
         private set
+    var examinerVoice by mutableStateOf(
+        if (isProgram) container.preferences.programExaminerVoice else container.preferences.examinerVoice
+    )
+        private set
+
+    /** An individual needs a female voice ID configured; the program server has its own. */
+    val canChooseVoice: Boolean
+        get() = isProgram || BuildConfig.FEMALE_VOICE_ID.isNotEmpty()
     var userMode by mutableStateOf(InteractionMode.Text)
         private set
 
@@ -467,7 +477,15 @@ class OralCaseViewModel(
         }
 
         if (!isProgram) {
-            return ttsService.synthesize(text = text, kind = resolvedKind, caseId = resolvedCaseId)
+            return ttsService.synthesize(
+                text = text,
+                kind = resolvedKind,
+                caseId = resolvedCaseId,
+                // Male is the voice server's default, so nothing is sent for it.
+                voiceId = BuildConfig.FEMALE_VOICE_ID.takeIf {
+                    examinerVoice == ExaminerVoice.Female && it.isNotEmpty()
+                },
+            )
         }
         // The program server speaks only the session's current question, so
         // the text above isn't sent.
@@ -513,6 +531,18 @@ class OralCaseViewModel(
     }
 
     // MARK: Interaction modes
+
+    /** Takes effect from the next thing the examiner says. */
+    fun selectExaminerVoice(voice: ExaminerVoice) {
+        if (voice == examinerVoice) return
+        examinerVoice = voice
+        if (isProgram) {
+            container.preferences.programExaminerVoice = voice
+        } else {
+            container.preferences.examinerVoice = voice
+        }
+        playback.discardCachedAudio()
+    }
 
     fun selectExaminerMode(mode: InteractionMode) = selectMode(mode, SpeechTarget.Examiner)
 

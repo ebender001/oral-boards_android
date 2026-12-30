@@ -28,6 +28,19 @@ class AppPreferences(context: Context) {
         get() = prefs.getString(KEY_PROGRAM_TOPIC, null)
         set(value) = prefs.edit().putString(KEY_PROGRAM_TOPIC, value).apply()
 
+    var programExaminerVoice: ExaminerVoice
+        get() = voice(KEY_PROGRAM_VOICE)
+        set(value) = prefs.edit().putString(KEY_PROGRAM_VOICE, value.raw).apply()
+
+    /** The individual user's choice, kept apart from the program one. */
+    var examinerVoice: ExaminerVoice
+        get() = voice(KEY_EXAMINER_VOICE)
+        set(value) = prefs.edit().putString(KEY_EXAMINER_VOICE, value.raw).apply()
+
+    private fun voice(key: String) =
+        ExaminerVoice.entries.firstOrNull { it.raw == prefs.getString(key, null) }
+            ?: ExaminerVoice.Male
+
     /** The program's counterpart of [clientInstanceId], so the two modes share nothing. */
     val programClientInstanceId: String
         get() = getOrCreate(KEY_PROGRAM_CLIENT_INSTANCE_ID)
@@ -56,6 +69,8 @@ class AppPreferences(context: Context) {
         const val KEY_ANONYMOUS_PERFORMANCE_ID = "anonymous_performance_id"
         const val KEY_SELECTED_SPECIALTY = "selected_specialty"
         const val KEY_PROGRAM_TOPIC = "program_topic"
+        const val KEY_EXAMINER_VOICE = "examiner_voice"
+        const val KEY_PROGRAM_VOICE = "program_examiner_voice"
         const val KEY_PROGRAM_CLIENT_INSTANCE_ID = "program_client_instance_id"
         const val KEY_SEEN_DISCLAIMER = "hasSeenEducationalUseDisclaimerSheet"
         const val KEY_STARTED_FIRST_CASE = "hasStartedFirstCase"

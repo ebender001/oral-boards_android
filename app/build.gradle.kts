@@ -33,6 +33,10 @@ android {
         buildConfigField("String", "PARSE_CLIENT_KEY", "\"${localProperty("PARSE_CLIENT_KEY")}\"")
         buildConfigField("String", "PARSE_SERVER_URL", "\"${localProperty("PARSE_SERVER_URL")}\"")
 
+        // ElevenLabs voice for the individual voice server's female examiner. A
+        // voice ID, not an API key. Blank means no voice choice for individuals.
+        buildConfigField("String", "FEMALE_VOICE_ID", "\"${localProperty("ELEVENLABS_VOICE_ID_FEMALE").trim()}\"")
+
         // The program (institutional) backend, used after program sign-in.
         buildConfigField("String", "INSTITUTION_APP_ID", "\"${localProperty("INSTITUTION_APP_ID")}\"")
         buildConfigField("String", "INSTITUTION_CLIENT_KEY", "\"${localProperty("INSTITUTION_CLIENT_KEY")}\"")

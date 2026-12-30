@@ -47,7 +47,9 @@ class ProgramExamService(
     suspend fun speakExaminer(sessionId: String): ByteArray {
         val result = session.call(
             "speakExaminer",
-            JSONObject().put("sessionId", sessionId).put("voice", "male"),
+            JSONObject()
+                .put("sessionId", sessionId)
+                .put("voice", preferences.programExaminerVoice.raw),
         )
         return Base64.decode(result.getString("audioBase64"), Base64.DEFAULT)
     }
