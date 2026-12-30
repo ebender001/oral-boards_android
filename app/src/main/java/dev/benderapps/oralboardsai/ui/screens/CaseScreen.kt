@@ -41,6 +41,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.benderapps.oralboardsai.appContainer
 import dev.benderapps.oralboardsai.data.InteractionMode
+import dev.benderapps.oralboardsai.data.ProgramState
 import dev.benderapps.oralboardsai.ui.OralCaseViewModel
 import dev.benderapps.oralboardsai.ui.reportAiContent
 import dev.benderapps.oralboardsai.ui.components.BeginCaseButton
@@ -144,7 +145,30 @@ fun CaseScreen(
     val currentTurn = pendingTurn.coerceIn(1, safeMaxTurns)
     val turnProgress = currentTurn.toFloat() / safeMaxTurns.toFloat()
 
-    val shouldShowExamParameterControls = !viewModel.hasStartedCase || viewModel.caseCompleted
+    // The program server sets a resident's exam settings.
+    val shouldShowExamParameterControls =
+        !viewModel.isProgram && (!viewModel.hasStartedCase || viewModel.caseCompleted)
+
+    // A director can end a resident's session while a case is open.
+    val programState by container.programSession.state.collectAsState()
+    val signedOut = programState as? ProgramState.SignedOut
+    if (viewModel.isProgram && signedOut != null) {
+        LaunchedEffect(Unit) { viewModel.resetViewState() }
+        AlertDialog(
+            onDismissRequest = onBack,
+            title = { Text("Signed Out") },
+            text = { Text(signedOut.message ?: "You're no longer signed in to your program.") },
+            confirmButton = { TextButton(onClick = onBack) { Text("OK") } },
+        )
+    }
+    viewModel.serverMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { viewModel.serverMessage = null },
+            title = { Text("Your Program") },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { viewModel.serverMessage = null }) { Text("OK") } },
+        )
+    }
 
     Scaffold(
         containerColor = MaterialTheme.oralBoards.grouped,

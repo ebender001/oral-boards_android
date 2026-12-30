@@ -1,6 +1,7 @@
 package dev.benderapps.oralboardsai
 
 import android.app.Application
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,6 +13,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -22,6 +25,9 @@ import dev.benderapps.oralboardsai.ui.screens.DebriefScreen
 import dev.benderapps.oralboardsai.ui.screens.HistoricalCaseReviewScreen
 import dev.benderapps.oralboardsai.ui.screens.IntroScreen
 import dev.benderapps.oralboardsai.ui.screens.PerformanceDashboardScreen
+import dev.benderapps.oralboardsai.ui.screens.ProgramCaseReviewScreen
+import dev.benderapps.oralboardsai.ui.screens.ProgramProgressScreen
+import dev.benderapps.oralboardsai.ui.screens.ProgramScreen
 import dev.benderapps.oralboardsai.ui.theme.OralBoardsAITheme
 
 class MainActivity : ComponentActivity() {
@@ -40,13 +46,21 @@ class MainActivity : ComponentActivity() {
 
 private object Routes {
     const val Intro = "intro"
-    const val CasePattern = "case/{specialty}"
+    const val CasePattern = "case/{specialty}?program={program}&topic={topic}"
     const val Debrief = "debrief"
     const val Progress = "progress"
+    const val Program = "program"
+    const val ProgramProgress = "program-progress"
+    const val ProgramReviewPattern = "program-review/{sessionId}"
     const val ReviewPattern = "review/{sessionId}"
 
     fun case(specialty: Specialty) = "case/${specialty.raw}"
     fun review(sessionId: String) = "review/$sessionId"
+    fun programReview(sessionId: String) = "program-review/$sessionId"
+
+    /** A resident's case; the server chooses the specialty. */
+    fun programCase(topic: String?) =
+        "case/program?program=true" + topic?.let { "&topic=${Uri.encode(it)}" }.orEmpty()
 }
 
 @Composable
@@ -59,10 +73,23 @@ private fun OralBoardsNavHost() {
             IntroScreen(
                 onStartCase = { specialty -> navController.navigate(Routes.case(specialty)) },
                 onOpenProgress = { navController.navigate(Routes.Progress) },
+                onStartProgramCase = { topic -> navController.navigate(Routes.programCase(topic)) },
+                onOpenProgramProgress = { navController.navigate(Routes.ProgramProgress) },
+                onOpenProgram = { navController.navigate(Routes.Program) },
             )
         }
 
-        composable(Routes.CasePattern) { entry ->
+        composable(Routes.Program) {
+            ProgramScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable(
+            Routes.CasePattern,
+            arguments = listOf(
+                navArgument("program") { type = NavType.BoolType; defaultValue = false },
+                navArgument("topic") { type = NavType.StringType; nullable = true },
+            ),
+        ) { entry ->
             val viewModel = caseViewModel(entry, application)
             CaseScreen(
                 viewModel = viewModel,
@@ -81,7 +108,25 @@ private fun OralBoardsNavHost() {
                     viewModel.onDebriefDismissed()
                     navController.popBackStack()
                 },
-                onOpenProgress = { navController.navigate(Routes.Progress) },
+                onOpenProgress = {
+                    navController.navigate(
+                        if (viewModel.isProgram) Routes.ProgramProgress else Routes.Progress
+                    )
+                },
+            )
+        }
+
+        composable(Routes.ProgramProgress) {
+            ProgramProgressScreen(
+                onBack = { navController.popBackStack() },
+                onOpenCase = { sessionId -> navController.navigate(Routes.programReview(sessionId)) },
+            )
+        }
+
+        composable(Routes.ProgramReviewPattern) { entry ->
+            ProgramCaseReviewScreen(
+                sessionId = entry.arguments?.getString("sessionId").orEmpty(),
+                onBack = { navController.popBackStack() },
             )
         }
 
@@ -107,6 +152,11 @@ private fun caseViewModel(entry: NavBackStackEntry, application: Application): O
         ?: Specialty.CardiothoracicSurgery
     return viewModel(
         viewModelStoreOwner = entry,
-        factory = OralCaseViewModel.Factory(application, specialty),
+        factory = OralCaseViewModel.Factory(
+            application,
+            specialty,
+            isProgram = entry.arguments?.getBoolean("program") == true,
+            programTopic = entry.arguments?.getString("topic"),
+        ),
     )
 }

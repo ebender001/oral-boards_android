@@ -3,3 +3,8 @@
 PARSE_APP_ID=
 PARSE_CLIENT_KEY=
 PARSE_SERVER_URL=https://parseapi.back4app.com
+
+## The program backend (OralBoardsInstitutional > App Settings > Security & Keys).
+## Never use its Master Key.
+INSTITUTION_APP_ID=
+INSTITUTION_CLIENT_KEY=

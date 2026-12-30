@@ -113,7 +113,8 @@ fun DebriefScreen(
 
     // Keep a local copy of every completed case for the progress dashboard.
     LaunchedEffect(debrief?.sessionId) {
-        debrief?.let { store.saveDebrief(it) }
+        // A resident's history is on the server, and stays off the phone.
+        if (!viewModel.isProgram) debrief?.let { store.saveDebrief(it) }
     }
 
     fun sharePdf(debrief: OralCaseDebriefResponse) {
@@ -203,6 +204,15 @@ fun DebriefScreen(
                 )
             }
         }
+    }
+
+    viewModel.serverMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { viewModel.serverMessage = null },
+            title = { Text("Your Program") },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { viewModel.serverMessage = null }) { Text("OK") } },
+        )
     }
 
     exportError?.let { message ->
@@ -446,6 +456,10 @@ private fun DebriefContent(
                     }
                 }
             }
+        }
+
+        if (viewModel.isProgram) {
+            ShareWithProgramCard(shared = debrief.shared, onChange = viewModel::setDebriefShared)
         }
 
         ReportProblemButton(onClick = onReport, modifier = Modifier.align(Alignment.CenterHorizontally))

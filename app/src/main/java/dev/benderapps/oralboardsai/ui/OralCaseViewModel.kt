@@ -43,11 +43,15 @@ private const val START_CASE_FAILURE_MESSAGE = "Please check your internet conne
 class OralCaseViewModel(
     application: Application,
     private val specialty: Specialty,
+    /** A resident's case: it runs on the program backend. */
+    val isProgram: Boolean = false,
+    private val programTopic: String? = null,
 ) : AndroidViewModel(application) {
 
     private val container = application.appContainer
     private val service = container.examService
     private val ttsService = container.ttsService
+    private val programService = container.programExamService
 
     val playback = ExaminerPlaybackController(application, viewModelScope)
     val speechRecognition = SpeechRecognitionController(application)
@@ -129,10 +133,21 @@ class OralCaseViewModel(
     var submissionRetryError by mutableStateOf<String?>(null)
         private set
 
+    /** A server message with no other place on screen, such as the voice limit. */
+    var serverMessage by mutableStateOf<String?>(null)
+
+    // A resident's program gives full access; nothing is sold to them.
+    private val hasFullAccess: Boolean
+        get() = isProgram || gate.hasPremiumAccess
+
     var startCaseAlertTitle by mutableStateOf<String?>(null)
     var startCaseAlertMessage by mutableStateOf<String?>(null)
 
     init {
+        if (isProgram) {
+            examinerMode = InteractionMode.Speech
+            userMode = InteractionMode.Speech
+        }
         viewModelScope.launch {
             subscriptionManager.state.map { it.isPro }.distinctUntilChanged().collect { isPro ->
                 if (isPro) {
@@ -145,7 +160,7 @@ class OralCaseViewModel(
         viewModelScope.launch {
             gate.activeReason.collect { reason ->
                 // Dismissing the paywall without subscribing abandons the pending speech choice.
-                if (reason == null && !gate.hasPremiumAccess) pendingSpeechTarget = null
+                if (reason == null && !hasFullAccess) pendingSpeechTarget = null
             }
         }
     }
@@ -178,23 +193,21 @@ class OralCaseViewModel(
             val submittedTurnIndex = turns.size
 
             val result: SubmitResponseResult = try {
-                service.submitResponse(activeSessionId, trimmed)
+                sendResponse(activeSessionId, trimmed)
             } catch (e: Exception) {
                 if (!e.isTransientRequestFailure()) {
                     Log.w(TAG, "Submit failed", e)
-                    submissionRetryError = SUBMISSION_FAILURE_MESSAGE
-                    return false
+                    return submissionFailed(e)
                 }
 
                 isRetryingSubmission = true
                 delay(RETRY_DELAY_MILLIS)
 
                 try {
-                    service.submitResponse(activeSessionId, trimmed)
+                    sendResponse(activeSessionId, trimmed)
                 } catch (retryError: Exception) {
                     Log.w(TAG, "Submit retry failed", retryError)
-                    submissionRetryError = SUBMISSION_FAILURE_MESSAGE
-                    return false
+                    return submissionFailed(retryError)
                 }
             }
 
@@ -218,7 +231,9 @@ class OralCaseViewModel(
             // The backend may occasionally mark a case complete while still
             // returning a usable follow-up prompt. The client keeps the case
             // alive until a real stop condition is reached locally.
-            val shouldContinueCase = hasFollowUpPrompt &&
+            // The program server alone ends a case: it refuses further answers.
+            val shouldContinueCase = !isProgram &&
+                hasFollowUpPrompt &&
                 !exceededMajorErrors &&
                 !exceededMinorErrors &&
                 !reachedMaxTurns
@@ -244,8 +259,12 @@ class OralCaseViewModel(
 
             if (caseCompleted && !hasLoggedCaseCompleted) {
                 hasLoggedCaseCompleted = true
-                gate.recordCompletedCase()
-                logPerformance()
+                // Neither applies to a resident: no free-case limit, and the
+                // program server records its own results.
+                if (!isProgram) {
+                    gate.recordCompletedCase()
+                    logPerformance()
+                }
                 prepareDebrief()
             }
 
@@ -310,10 +329,37 @@ class OralCaseViewModel(
         }
     }
 
+    private suspend fun sendResponse(activeSessionId: String, response: String) =
+        if (isProgram) {
+            programService.submitResponse(activeSessionId, response)
+        } else {
+            service.submitResponse(activeSessionId, response)
+        }
+
+    private fun submissionFailed(error: Exception): Boolean {
+        val message = serverRefusal(error)
+        // A lost reply can leave the app a step behind a case the server has closed.
+        if (isProgram && message?.contains("already finished") == true) {
+            caseCompleted = true
+            prepareDebrief()
+            return true
+        }
+        submissionRetryError = message ?: SUBMISSION_FAILURE_MESSAGE
+        return false
+    }
+
+    /** The program server's own explanation (a limit, an ended plan), when it gave one. */
+    private fun serverRefusal(error: Exception): String? =
+        if (isProgram && error is ParseException && error.code != ParseException.CONNECTION_FAILED) {
+            error.message
+        } else {
+            null
+        }
+
     // Start case always sends the selected specialty so the backend can
     // randomize within the requested specialty only.
     private suspend fun requestStartCase(caseIdOverride: String?): StartCaseResponse =
-        service.startCase(
+        if (isProgram) programService.startCase(programTopic) else service.startCase(
             specialty = specialty.backendSpecialty,
             caseDomain = specialty.backendCaseDomain,
             caseId = caseIdOverride,
@@ -324,6 +370,11 @@ class OralCaseViewModel(
         )
 
     private fun presentStartCaseError(error: Exception) {
+        serverRefusal(error)?.let {
+            startCaseAlertTitle = "Unable to Start Case"
+            startCaseAlertMessage = it
+            return
+        }
         val message = error.message.orEmpty().lowercase()
         val isNoMatchingSpecialtyCase = error is ParseException && (
             error.code == ParseException.OBJECT_NOT_FOUND ||
@@ -340,6 +391,23 @@ class OralCaseViewModel(
         }
     }
 
+    private suspend fun fetchDebrief(activeSessionId: String) =
+        if (isProgram) programService.debrief(activeSessionId) else service.getDebrief(activeSessionId)
+
+    fun setDebriefShared(shared: Boolean) {
+        val current = debrief ?: return
+        debrief = current.copy(shared = shared)
+        viewModelScope.launch {
+            try {
+                programService.setShared(current.sessionId, shared)
+            } catch (e: Exception) {
+                Log.w(TAG, "setDebriefShare failed", e)
+                debrief = debrief?.copy(shared = current.shared)
+                serverMessage = serverRefusal(e) ?: "Sharing couldn't be changed. Try again."
+            }
+        }
+    }
+
     suspend fun loadDebrief() {
         val activeSessionId = sessionId
         if (activeSessionId == null) {
@@ -351,7 +419,7 @@ class OralCaseViewModel(
         debriefLoadError = null
 
         try {
-            debrief = service.getDebrief(activeSessionId)
+            debrief = fetchDebrief(activeSessionId)
             debriefLoadError = null
         } catch (e: Exception) {
             if (!e.isTransientRequestFailure()) {
@@ -365,7 +433,7 @@ class OralCaseViewModel(
             delay(RETRY_DELAY_MILLIS)
 
             try {
-                debrief = service.getDebrief(activeSessionId)
+                debrief = fetchDebrief(activeSessionId)
                 debriefLoadError = null
             } catch (retryError: Exception) {
                 Log.w(TAG, "Debrief download retry failed", retryError)
@@ -398,7 +466,17 @@ class OralCaseViewModel(
             else -> null
         }
 
-        return ttsService.synthesize(text = text, kind = resolvedKind, caseId = resolvedCaseId)
+        if (!isProgram) {
+            return ttsService.synthesize(text = text, kind = resolvedKind, caseId = resolvedCaseId)
+        }
+        // The program server speaks only the session's current question, so
+        // the text above isn't sent.
+        return try {
+            programService.speakExaminer(checkNotNull(sessionId))
+        } catch (e: Exception) {
+            if (!e.isTransientRequestFailure()) serverMessage = serverRefusal(e)
+            throw e
+        }
     }
 
     suspend fun abortCase() {
@@ -411,7 +489,11 @@ class OralCaseViewModel(
         }
 
         try {
-            service.abortCase(activeSessionId)
+            if (isProgram) {
+                programService.abortCase(activeSessionId)
+            } else {
+                service.abortCase(activeSessionId)
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Abort case failed", e)
         }
@@ -437,7 +519,7 @@ class OralCaseViewModel(
     fun selectUserMode(mode: InteractionMode) = selectMode(mode, SpeechTarget.Response)
 
     private fun selectMode(mode: InteractionMode, target: SpeechTarget) {
-        if (mode == InteractionMode.Speech && !gate.hasPremiumAccess) {
+        if (mode == InteractionMode.Speech && !hasFullAccess) {
             pendingSpeechTarget = target
             gate.requestSpeechPaywall()
             return
@@ -475,7 +557,7 @@ class OralCaseViewModel(
                 return@launch
             }
 
-            if (gate.hasReachedCompletionLimit) {
+            if (!isProgram && gate.hasReachedCompletionLimit) {
                 gate.requestCompletionLimitPaywall()
                 return@launch
             }
@@ -483,7 +565,7 @@ class OralCaseViewModel(
             val didStart = if (hasStartedCase) true else startCase()
             if (!didStart) return@launch
 
-            container.preferences.hasStartedFirstCase = true
+            if (!isProgram) container.preferences.hasStartedFirstCase = true
             if (examinerMode == InteractionMode.Speech) {
                 playInitialPrompt()
             } else {
@@ -638,9 +720,11 @@ class OralCaseViewModel(
     class Factory(
         private val application: Application,
         private val specialty: Specialty,
+        private val isProgram: Boolean,
+        private val programTopic: String?,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
-            OralCaseViewModel(application, specialty) as T
+            OralCaseViewModel(application, specialty, isProgram, programTopic) as T
     }
 }

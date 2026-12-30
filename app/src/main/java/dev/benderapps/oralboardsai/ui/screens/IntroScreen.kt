@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -61,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,7 +86,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.benderapps.oralboardsai.R
 import dev.benderapps.oralboardsai.appContainer
+import dev.benderapps.oralboardsai.data.ProgramState
 import dev.benderapps.oralboardsai.data.Specialty
+import dev.benderapps.oralboardsai.ui.components.humanReadable
 import dev.benderapps.oralboardsai.ui.theme.BrandBlue
 import dev.benderapps.oralboardsai.ui.theme.BrandBlueLight
 import dev.benderapps.oralboardsai.ui.theme.BrandNavy
@@ -98,16 +102,20 @@ private const val DISCLAIMER_URL = "https://oboardsai.com/disclaimer/"
 fun IntroScreen(
     onStartCase: (Specialty) -> Unit,
     onOpenProgress: () -> Unit,
+    onStartProgramCase: (String?) -> Unit,
+    onOpenProgramProgress: () -> Unit,
+    onOpenProgram: () -> Unit,
 ) {
     val context = LocalContext.current
     val container = context.appContainer
     val preferences = container.preferences
     val savedCases by container.performanceStore.cases.collectAsState()
     val uriHandler = LocalUriHandler.current
+    val programState by container.programSession.state.collectAsState()
 
     // Persist the last chosen specialty so repeated launches jump straight back
     // into the same oral board track.
-    var selectedSpecialty by remember { mutableStateOf(preferences.selectedSpecialty) }
+    var individualSpecialty by remember { mutableStateOf(preferences.selectedSpecialty) }
     var showSpecialtySheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showDisclaimerSheet by remember { mutableStateOf(!preferences.hasSeenEducationalUseDisclaimer) }
@@ -115,11 +123,32 @@ fun IntroScreen(
     var showPermissionDialog by remember { mutableStateOf(false) }
     var permissionRationale by remember { mutableStateOf(false) }
 
+    // A resident's specialty is set by their program; they choose only a topic.
+    val resident = (programState as? ProgramState.SignedIn)?.profile?.takeIf { it.isResident }
+    // Signed in, but the specialty isn't known yet.
+    val checkingProgram =
+        programState is ProgramState.Loading || programState is ProgramState.Unavailable
+    var topics by remember(resident?.specialtyId) { mutableStateOf(emptyList<String>()) }
+    var programTopic by remember { mutableStateOf(preferences.programTopic) }
+    LaunchedEffect(resident?.specialtyId) {
+        if (resident?.specialtyId != null) {
+            // Offline, only "Any topic" is offered.
+            topics = runCatching { container.programExamService.topics() }.getOrDefault(emptyList())
+        }
+    }
+    val selectedTopic = programTopic?.takeIf { it in topics }
+    val canStart = !checkingProgram && (resident == null || resident.specialtyId != null)
+    val headerTitle = if (resident == null) {
+        individualSpecialty.displayName
+    } else {
+        resident.specialtyName ?: "Your Program"
+    }
+
     val microphonePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            onStartCase(selectedSpecialty)
+            if (resident == null) onStartCase(individualSpecialty) else onStartProgramCase(selectedTopic)
         } else {
             permissionRationale = true
             showPermissionDialog = true
@@ -127,10 +156,13 @@ fun IntroScreen(
     }
 
     fun startCase() {
+        if (!canStart) return
+        // The director notice comes before a resident's first case.
+        if (resident?.needsDirectorNotice == true) return onOpenProgram()
         val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (granted) {
-            onStartCase(selectedSpecialty)
+            if (resident == null) onStartCase(individualSpecialty) else onStartProgramCase(selectedTopic)
         } else {
             microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
@@ -172,16 +204,35 @@ fun IntroScreen(
                         .padding(top = 28.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
-                    HeaderSection(headerTitle = selectedSpecialty.displayName, isDark = isDark)
-
-                    ActionButtonsSection(
-                        specialty = selectedSpecialty,
-                        startTitle = if (preferences.hasStartedFirstCase) "Start New Case" else "Start Your First Case",
-                        hasSavedCases = savedCases.isNotEmpty(),
-                        onSelectSpecialty = { showSpecialtySheet = true },
-                        onStart = ::startCase,
-                        onOpenProgress = onOpenProgress,
+                    HeaderSection(
+                        headerTitle = headerTitle,
+                        isDark = isDark,
                     )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ActionButtonsSection(
+                            pickerLabel = if (resident == null) "Specialty" else "Topic",
+                            pickerValue = when {
+                                resident == null -> individualSpecialty.displayName
+                                else -> selectedTopic?.let(::humanReadable) ?: "Any topic"
+                            },
+                            canPick = !checkingProgram && (resident == null || topics.isNotEmpty()),
+                            startEnabled = canStart,
+                            startNote = when {
+                                checkingProgram -> "Checking your program…"
+                                !canStart -> "Your account has no specialty. Contact your program."
+                                else -> "Takes ~2-3 minutes"
+                            },
+                            startTitle = if (resident != null || preferences.hasStartedFirstCase) "Start New Case" else "Start Your First Case",
+                            // A resident's history is on the server.
+                            hasSavedCases = resident != null || (!checkingProgram && savedCases.isNotEmpty()),
+                            onSelectSpecialty = { showSpecialtySheet = true },
+                            onStart = ::startCase,
+                            onOpenProgress = if (resident == null) onOpenProgress else onOpenProgramProgress,
+                        )
+
+                        ProgramEntry(state = programState, onClick = onOpenProgram)
+                    }
 
                     HowItWorksSection(
                         expanded = showHowItWorks,
@@ -218,14 +269,26 @@ fun IntroScreen(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.oralBoards.grouped,
         ) {
-            SpecialtySelectionSheet(
-                selected = selectedSpecialty,
-                onSelect = { specialty ->
-                    selectedSpecialty = specialty
-                    preferences.selectedSpecialty = specialty
-                    showSpecialtySheet = false
-                },
-            )
+            if (resident == null) {
+                SpecialtySelectionSheet(
+                    selected = individualSpecialty,
+                    onSelect = { specialty ->
+                        individualSpecialty = specialty
+                        preferences.selectedSpecialty = specialty
+                        showSpecialtySheet = false
+                    },
+                )
+            } else {
+                TopicSelectionSheet(
+                    topics = topics,
+                    selected = selectedTopic,
+                    onSelect = { topic ->
+                        programTopic = topic
+                        preferences.programTopic = topic
+                        showSpecialtySheet = false
+                    },
+                )
+            }
         }
     }
 
@@ -368,7 +431,11 @@ private fun HeaderSection(headerTitle: String, isDark: Boolean) {
 
 @Composable
 private fun ActionButtonsSection(
-    specialty: Specialty,
+    pickerLabel: String,
+    pickerValue: String,
+    canPick: Boolean,
+    startEnabled: Boolean,
+    startNote: String,
     startTitle: String,
     hasSavedCases: Boolean,
     onSelectSpecialty: () -> Unit,
@@ -377,7 +444,7 @@ private fun ActionButtonsSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
         Text(
-            "Specialty",
+            pickerLabel,
             modifier = Modifier.padding(start = 2.dp),
             fontFamily = FontFamily.Serif,
             fontWeight = FontWeight.SemiBold,
@@ -393,14 +460,14 @@ private fun ActionButtonsSection(
                 .clip(RoundedCornerShape(16.dp))
                 .background(MaterialTheme.oralBoards.card.copy(alpha = 0.86f))
                 .border(BorderStroke(1.5.dp, BrandBlue.copy(alpha = 0.28f)), RoundedCornerShape(16.dp))
-                .clickable(onClick = onSelectSpecialty)
+                .clickable(enabled = canPick, onClick = onSelectSpecialty)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(Icons.AutoMirrored.Rounded.ListAlt, contentDescription = null, tint = BrandBlue)
             Text(
-                text = specialty.displayName,
+                text = pickerValue,
                 modifier = Modifier.weight(1f),
                 fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.SemiBold,
@@ -408,7 +475,9 @@ private fun ActionButtonsSection(
                 color = BrandBlue,
                 maxLines = 1,
             )
-            Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = BrandBlue.copy(alpha = 0.85f))
+            if (canPick) {
+                Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = BrandBlue.copy(alpha = 0.85f))
+            }
         }
 
         // Primary CTA
@@ -416,10 +485,11 @@ private fun ActionButtonsSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(68.dp)
+                .alpha(if (startEnabled) 1f else 0.5f)
                 .shadow(10.dp, RoundedCornerShape(18.dp), ambientColor = BrandBlue, spotColor = BrandBlue)
                 .clip(RoundedCornerShape(18.dp))
                 .background(Brush.linearGradient(listOf(Color(0xFF0D73FF), Color(0xFF2EADFF))))
-                .clickable(onClick = onStart),
+                .clickable(enabled = startEnabled, onClick = onStart),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -434,7 +504,7 @@ private fun ActionButtonsSection(
                 )
             }
             Text(
-                "Takes ~2-3 minutes",
+                startNote,
                 color = Color.White.copy(alpha = 0.82f),
                 fontFamily = FontFamily.Serif,
                 fontSize = 12.sp,
@@ -449,15 +519,27 @@ private fun ActionButtonsSection(
 
 @Composable
 private fun ProgressDashboardCard(onClick: () -> Unit) {
+    HomeCard(
+        icon = Icons.AutoMirrored.Rounded.ShowChart,
+        title = "Your Progress",
+        subtitle = "Review past cases and trends",
+        onClick = onClick,
+    )
+}
+
+/** A tappable card on the home screen. */
+@Composable
+internal fun HomeCard(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp)
+            // Grows if the subtitle wraps or the text size is large.
+            .heightIn(min = 64.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.oralBoards.card.copy(alpha = 0.9f))
             .border(BorderStroke(1.dp, BrandBlue.copy(alpha = 0.14f)), RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -468,21 +550,21 @@ private fun ProgressDashboardCard(onClick: () -> Unit) {
                 .background(BrandBlue.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.AutoMirrored.Rounded.ShowChart, contentDescription = null, tint = Color(0xFF1457B8))
+            Icon(icon, contentDescription = null, tint = Color(0xFF1457B8))
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                "Your Progress",
+                title,
                 fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 19.sp,
             )
             Text(
-                "Review past cases and trends",
+                subtitle,
                 fontFamily = FontFamily.Serif,
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
             )
         }
         Icon(
@@ -645,7 +727,10 @@ private fun DisclaimerFooter(onOpen: () -> Unit) {
 // MARK: - Sheets
 
 @Composable
-private fun SpecialtySelectionSheet(selected: Specialty, onSelect: (Specialty) -> Unit) {
+private fun SpecialtySelectionSheet(
+    selected: Specialty,
+    onSelect: (Specialty) -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -696,6 +781,41 @@ private fun SpecialtySelectionSheet(selected: Specialty, onSelect: (Specialty) -
                     )
                 }
                 if (isSelected) {
+                    Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = BrandBlue)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopicSelectionSheet(topics: List<String>, selected: String?, onSelect: (String?) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Select Topic", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        (listOf<String?>(null) + topics).forEach { topic ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.oralBoards.card)
+                    .clickable { onSelect(topic) }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    topic?.let(::humanReadable) ?: "Any topic",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (topic == selected) {
                     Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = BrandBlue)
                 }
             }

@@ -21,12 +21,33 @@ class ParseException(
     companion object {
         const val OBJECT_NOT_FOUND = 101
         const val CONNECTION_FAILED = 100
+        const val EMAIL_NOT_FOUND = 205
+        const val INVALID_SESSION_TOKEN = 209
+    }
+}
+
+/** One Parse server and the keys the app uses to reach it. */
+data class ParseBackend(val appId: String, val clientKey: String, val serverUrl: String) {
+    val isConfigured: Boolean
+        get() = appId.isNotEmpty() && clientKey.isNotEmpty() && serverUrl.isNotEmpty()
+
+    companion object {
+        /** Individual users. */
+        val Consumer = ParseBackend(
+            BuildConfig.PARSE_APP_ID, BuildConfig.PARSE_CLIENT_KEY, BuildConfig.PARSE_SERVER_URL,
+        )
+
+        /** Residents enrolled by their program. */
+        val Program = ParseBackend(
+            BuildConfig.INSTITUTION_APP_ID, BuildConfig.INSTITUTION_CLIENT_KEY,
+            BuildConfig.INSTITUTION_SERVER_URL,
+        )
     }
 }
 
 /**
- * Minimal Parse REST client. The app only ever calls Cloud Code functions, so
- * this talks to `/functions/<name>` directly instead of pulling in the full SDK.
+ * Minimal Parse REST client, so the app doesn't need the full SDK. Calls go to
+ * the consumer backend unless another one is named.
  */
 object ParseClient {
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -38,19 +59,40 @@ object ParseClient {
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    val isConfigured: Boolean
-        get() = BuildConfig.PARSE_APP_ID.isNotEmpty() &&
-            BuildConfig.PARSE_CLIENT_KEY.isNotEmpty() &&
-            BuildConfig.PARSE_SERVER_URL.isNotEmpty()
-
     /** Calls a Cloud Code function and returns its `result` object. */
-    suspend fun callFunction(name: String, params: JSONObject): JSONObject =
+    suspend fun callFunction(
+        name: String,
+        params: JSONObject,
+        backend: ParseBackend = ParseBackend.Consumer,
+        sessionToken: String? = null,
+    ): JSONObject =
+        post("functions/$name", params, backend, sessionToken).optJSONObject("result") ?: JSONObject()
+
+    /** For functions that return a list, or nothing: the raw `result` value. */
+    suspend fun callFunctionResult(
+        name: String,
+        params: JSONObject,
+        backend: ParseBackend,
+        sessionToken: String?,
+    ): Any? = post("functions/$name", params, backend, sessionToken).opt("result")
+
+    /** Posts to a REST path such as `login` and returns the whole response. */
+    suspend fun post(
+        path: String,
+        params: JSONObject,
+        backend: ParseBackend,
+        sessionToken: String? = null,
+        headers: Map<String, String> = emptyMap(),
+    ): JSONObject =
         withContext(Dispatchers.IO) {
-            val url = BuildConfig.PARSE_SERVER_URL.trimEnd('/') + "/functions/" + name
             val request = Request.Builder()
-                .url(url)
-                .header("X-Parse-Application-Id", BuildConfig.PARSE_APP_ID)
-                .header("X-Parse-Client-Key", BuildConfig.PARSE_CLIENT_KEY)
+                .url(backend.serverUrl.trimEnd('/') + "/" + path)
+                .header("X-Parse-Application-Id", backend.appId)
+                .header("X-Parse-Client-Key", backend.clientKey)
+                .apply {
+                    sessionToken?.let { header("X-Parse-Session-Token", it) }
+                    headers.forEach { (name, value) -> header(name, value) }
+                }
                 .post(params.toString().toRequestBody(jsonMediaType))
                 .build()
 
@@ -74,7 +116,7 @@ object ParseClient {
                         )
                     }
 
-                    json.optJSONObject("result") ?: JSONObject()
+                    json
                 }
             } catch (e: IOException) {
                 throw ParseException(

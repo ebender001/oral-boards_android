@@ -32,6 +32,11 @@ android {
         buildConfigField("String", "PARSE_APP_ID", "\"${localProperty("PARSE_APP_ID")}\"")
         buildConfigField("String", "PARSE_CLIENT_KEY", "\"${localProperty("PARSE_CLIENT_KEY")}\"")
         buildConfigField("String", "PARSE_SERVER_URL", "\"${localProperty("PARSE_SERVER_URL")}\"")
+
+        // The program (institutional) backend, used after program sign-in.
+        buildConfigField("String", "INSTITUTION_APP_ID", "\"${localProperty("INSTITUTION_APP_ID")}\"")
+        buildConfigField("String", "INSTITUTION_CLIENT_KEY", "\"${localProperty("INSTITUTION_CLIENT_KEY")}\"")
+        buildConfigField("String", "INSTITUTION_SERVER_URL", "\"https://parseapi.back4app.com\"")
     }
 
     buildTypes {

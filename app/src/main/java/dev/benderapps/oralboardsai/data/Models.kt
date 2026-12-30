@@ -180,6 +180,8 @@ data class OralCaseDebriefResponse(
     val evaluationEvents: List<EvaluationEvent>,
     val turnAlignment: List<TurnAlignment>,
     val performanceSummary: PerformanceSummary,
+    /** Program cases only: whether the resident has shared this with the program. */
+    val shared: Boolean = false,
 ) {
     data class CaseInfo(
         val id: String,
@@ -239,6 +241,7 @@ data class OralCaseDebriefResponse(
 
             return OralCaseDebriefResponse(
                 sessionId = json.getString("sessionId"),
+                shared = json.optBoolean("shared"),
                 status = json.optString("status"),
                 completionReason = json.stringOrNull("completionReason"),
                 caseInfo = CaseInfo(

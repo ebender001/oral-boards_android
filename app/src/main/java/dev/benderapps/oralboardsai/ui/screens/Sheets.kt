@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Sync
@@ -62,6 +63,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.benderapps.oralboardsai.appContainer
+import dev.benderapps.oralboardsai.data.ProgramProfile
+import dev.benderapps.oralboardsai.data.ProgramState
 import dev.benderapps.oralboardsai.billing.PaywallTrigger
 import dev.benderapps.oralboardsai.billing.SubscriptionProduct
 import dev.benderapps.oralboardsai.ui.components.OBCard
@@ -100,6 +103,8 @@ fun SettingsSheet() {
     val state by subscriptionManager.state.collectAsState()
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
+    val programState by context.appContainer.programSession.state.collectAsState()
+    val resident = (programState as? ProgramState.SignedIn)?.profile?.takeIf { it.isResident }
 
     Column(
         modifier = Modifier
@@ -119,14 +124,28 @@ fun SettingsSheet() {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    "Manage your subscription and view legal information",
+                    if (resident == null) {
+                        "Manage your subscription and view legal information"
+                    } else {
+                        "Your program access and legal information"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
 
-        OBCard(cornerRadius = 20.dp) {
+        if (resident != null) {
+            ProgramAccessCard(
+                profile = resident,
+                // They may still be paying for their own subscription.
+                onManagePersonal = if (state.isPro) {
+                    { uriHandler.openUri(PLAY_SUBSCRIPTIONS_URL) }
+                } else {
+                    null
+                },
+            )
+        } else OBCard(cornerRadius = 20.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(
@@ -178,6 +197,51 @@ fun SettingsSheet() {
                 LinkRow("Support", SUPPORT_URL)
             }
         }
+    }
+}
+
+/** Replaces the subscription card for a resident: their program provides access. */
+@Composable
+private fun ProgramAccessCard(profile: ProgramProfile, onManagePersonal: (() -> Unit)?) {
+    OBCard(cornerRadius = 20.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    modifier = Modifier.size(38.dp).clip(CircleShape).background(BrandBlue.copy(alpha = 0.10f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.School, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(20.dp))
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Subscription", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Provided by your institution",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                StatusPill(text = "Program", tint = SuccessGreen)
+            }
+            HorizontalDivider()
+            ProgramDetail("Institution", profile.institutionName?.takeIf { it.isNotEmpty() } ?: "Not set")
+            ProgramDetail("Specialty", profile.specialtyName ?: "Not set")
+            onManagePersonal?.let {
+                SettingsActionRow(
+                    title = "Manage Personal Subscription",
+                    subtitle = "You also pay for your own. Change or cancel it in Google Play.",
+                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    onClick = it,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ProgramDetail(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
     }
 }
 

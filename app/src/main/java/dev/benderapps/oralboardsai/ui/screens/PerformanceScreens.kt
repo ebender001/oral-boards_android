@@ -285,20 +285,30 @@ fun HistoricalCaseReviewScreen(sessionId: String, onBack: () -> Unit) {
             return@Scaffold
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            ReviewOutcomeCard(case)
-            ReviewPerformanceCard(case)
-            ReviewCoachingCard(case)
-            ReviewEvaluationTimelineCard(case)
-            if (case.turns.isNotEmpty()) ReviewTranscriptCard(case)
-        }
+        CaseReviewContent(case, Modifier.padding(innerPadding))
+    }
+}
+
+/** The cards reviewing one finished case; [footer] adds to the end. */
+@Composable
+internal fun CaseReviewContent(
+    case: LocalCasePerformance,
+    modifier: Modifier = Modifier,
+    footer: @Composable () -> Unit = {},
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        ReviewOutcomeCard(case)
+        ReviewPerformanceCard(case)
+        ReviewCoachingCard(case)
+        ReviewEvaluationTimelineCard(case)
+        if (case.turns.isNotEmpty()) ReviewTranscriptCard(case)
+        footer()
     }
 }
 
@@ -521,7 +531,7 @@ private fun TranscriptBlock(title: String, text: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SimpleTopBar(title: String, onBack: () -> Unit) {
+internal fun SimpleTopBar(title: String, onBack: () -> Unit) {
     CenterAlignedTopAppBar(
         title = { Text(title) },
         navigationIcon = {

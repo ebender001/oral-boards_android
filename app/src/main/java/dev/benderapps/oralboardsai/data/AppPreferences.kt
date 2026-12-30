@@ -23,6 +23,15 @@ class AppPreferences(context: Context) {
             ?: Specialty.CardiothoracicSurgery
         set(value) = prefs.edit().putString(KEY_SELECTED_SPECIALTY, value.raw).apply()
 
+    /** A resident's chosen topic; null means any. */
+    var programTopic: String?
+        get() = prefs.getString(KEY_PROGRAM_TOPIC, null)
+        set(value) = prefs.edit().putString(KEY_PROGRAM_TOPIC, value).apply()
+
+    /** The program's counterpart of [clientInstanceId], so the two modes share nothing. */
+    val programClientInstanceId: String
+        get() = getOrCreate(KEY_PROGRAM_CLIENT_INSTANCE_ID)
+
     var hasSeenEducationalUseDisclaimer: Boolean
         get() = prefs.getBoolean(KEY_SEEN_DISCLAIMER, false)
         set(value) = prefs.edit().putBoolean(KEY_SEEN_DISCLAIMER, value).apply()
@@ -46,6 +55,8 @@ class AppPreferences(context: Context) {
         const val KEY_CLIENT_INSTANCE_ID = "client_instance_id"
         const val KEY_ANONYMOUS_PERFORMANCE_ID = "anonymous_performance_id"
         const val KEY_SELECTED_SPECIALTY = "selected_specialty"
+        const val KEY_PROGRAM_TOPIC = "program_topic"
+        const val KEY_PROGRAM_CLIENT_INSTANCE_ID = "program_client_instance_id"
         const val KEY_SEEN_DISCLAIMER = "hasSeenEducationalUseDisclaimerSheet"
         const val KEY_STARTED_FIRST_CASE = "hasStartedFirstCase"
         const val KEY_COMPLETED_CASE_COUNT = "completed_case_count"
